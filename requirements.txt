@@ -1,0 +1,4 @@
+google-adk
+httpx
+python-dotenv
+nest_asyncio

@@ -1,0 +1,8 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+mcp_toolbox/toolbox
+deploy_toolbox/toolbox
+.adk/
+*.db

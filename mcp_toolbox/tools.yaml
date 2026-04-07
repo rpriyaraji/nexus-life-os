@@ -1,0 +1,229 @@
+sources:
+  nexus-db:
+    kind: cloud-sql-postgres
+    project: build-agent-with-adk-by-rr
+    region: us-central1
+    instance: nexus-db
+    database: nexusdb
+    user: nexus-user
+    password: "nexuspass123"
+
+tools:
+  get-all-tasks:
+    kind: postgres-sql
+    source: nexus-db
+    description: Get all tasks with status, priority and due date
+    statement: >
+      SELECT id, title, category, status, priority, due_date
+      FROM tasks ORDER BY priority DESC, due_date ASC NULLS LAST;
+
+  get-tasks-by-status:
+    kind: postgres-sql
+    source: nexus-db
+    description: Get tasks filtered by status - pending, in-progress, or completed
+    parameters:
+      - name: status
+        type: string
+        description: "Task status: pending, in-progress, or completed"
+    statement: >
+      SELECT id, title, category, status, priority, due_date
+      FROM tasks WHERE status = $1 ORDER BY priority DESC;
+
+  get-tasks-by-priority:
+    kind: postgres-sql
+    source: nexus-db
+    description: Get tasks filtered by priority - high, medium, or low
+    parameters:
+      - name: priority
+        type: string
+        description: "Priority level: high, medium, or low"
+    statement: >
+      SELECT id, title, category, status, priority, due_date
+      FROM tasks WHERE priority = $1;
+
+  create-task:
+    kind: postgres-sql
+    source: nexus-db
+    description: Create a new task with title, category, priority and due date
+    parameters:
+      - name: title
+        type: string
+        description: Task title
+      - name: description
+        type: string
+        description: Task description
+      - name: category
+        type: string
+        description: "Category: work or personal"
+      - name: priority
+        type: string
+        description: "Priority: high, medium, or low"
+      - name: due_date
+        type: string
+        description: Due date as YYYY-MM-DD
+    statement: >
+      INSERT INTO tasks (title, description, category, priority, due_date)
+      VALUES ($1, $2, $3, $4, $5::date)
+      RETURNING id, title, status, priority;
+
+  update-task-status:
+    kind: postgres-sql
+    source: nexus-db
+    description: Update the status of a task by its ID
+    parameters:
+      - name: task_id
+        type: integer
+        description: The numeric ID of the task
+      - name: status
+        type: string
+        description: "New status: pending, in-progress, or completed"
+    statement: >
+      UPDATE tasks SET status = $2 WHERE id = $1
+      RETURNING id, title, status;
+
+  get-upcoming-events:
+    kind: postgres-sql
+    source: nexus-db
+    description: Get all upcoming calendar events sorted by date
+    statement: >
+      SELECT id, title, start_time, end_time, location, event_type, notes
+      FROM events WHERE start_time >= NOW()
+      ORDER BY start_time ASC;
+
+  create-event:
+    kind: postgres-sql
+    source: nexus-db
+    description: Create a new calendar event
+    parameters:
+      - name: title
+        type: string
+        description: Event title
+      - name: start_time
+        type: string
+        description: Start datetime e.g. 2025-06-01 14:00:00
+      - name: end_time
+        type: string
+        description: End datetime e.g. 2025-06-01 15:00:00
+      - name: location
+        type: string
+        description: Event location or meeting link
+      - name: event_type
+        type: string
+        description: "Type: meeting, deadline, reminder, or review"
+    statement: >
+      INSERT INTO events (title, start_time, end_time, location, event_type)
+      VALUES ($1, $2::timestamp, $3::timestamp, $4, $5)
+      RETURNING id, title, start_time, event_type;
+
+  get-all-notes:
+    kind: postgres-sql
+    source: nexus-db
+    description: Retrieve all saved notes sorted by most recent
+    statement: >
+      SELECT id, title, category, tags, created_at
+      FROM notes ORDER BY created_at DESC;
+
+  get-note-content:
+    kind: postgres-sql
+    source: nexus-db
+    description: Get the full content of a specific note by ID
+    parameters:
+      - name: note_id
+        type: integer
+        description: The numeric ID of the note
+    statement: >
+      SELECT id, title, content, category, tags, created_at
+      FROM notes WHERE id = $1;
+
+  create-note:
+    kind: postgres-sql
+    source: nexus-db
+    description: Save a new note with title, content, category and tags
+    parameters:
+      - name: title
+        type: string
+        description: Note title
+      - name: content
+        type: string
+        description: Full note content
+      - name: category
+        type: string
+        description: "Category: work, personal, technical, or general"
+      - name: tags
+        type: string
+        description: Comma-separated tags
+    statement: >
+      INSERT INTO notes (title, content, category, tags)
+      VALUES ($1, $2, $3, $4)
+      RETURNING id, title, category;
+
+  search-notes:
+    kind: postgres-sql
+    source: nexus-db
+    description: Search notes by keyword in title, content or tags
+    parameters:
+      - name: keyword
+        type: string
+        description: Keyword to search for
+    statement: >
+      SELECT id, title, category, tags,
+        LEFT(content, 200) AS excerpt
+      FROM notes
+      WHERE title ILIKE '%' || $1 || '%'
+        OR content ILIKE '%' || $1 || '%'
+        OR tags ILIKE '%' || $1 || '%';
+
+  get-all-meetings:
+    kind: postgres-sql
+    source: nexus-db
+    description: Get all recorded meetings with summaries and action items
+    statement: >
+      SELECT id, title, meeting_date, attendees, summary, action_items
+      FROM meetings ORDER BY meeting_date DESC;
+
+  create-meeting:
+    kind: postgres-sql
+    source: nexus-db
+    description: Record a new meeting with agenda, summary and action items
+    parameters:
+      - name: title
+        type: string
+        description: Meeting title
+      - name: meeting_date
+        type: string
+        description: Meeting datetime e.g. 2025-06-01 14:00:00
+      - name: attendees
+        type: string
+        description: Comma-separated list of attendees
+      - name: agenda
+        type: string
+        description: Meeting agenda topics
+      - name: summary
+        type: string
+        description: Summary of what was discussed
+      - name: action_items
+        type: string
+        description: Numbered list of action items
+    statement: >
+      INSERT INTO meetings (title, meeting_date, attendees, agenda, summary, action_items)
+      VALUES ($1, $2::timestamp, $3, $4, $5, $6)
+      RETURNING id, title, meeting_date;
+
+toolsets:
+  task-toolset:
+    - get-all-tasks
+    - get-tasks-by-status
+    - get-tasks-by-priority
+    - create-task
+    - update-task-status
+  schedule-toolset:
+    - get-upcoming-events
+    - create-event
+  notes-toolset:
+    - get-all-notes
+    - get-note-content
+    - create-note
+    - search-notes
+  meeting-toolset:
+    - get-all-meetings
+    - create-meeting
